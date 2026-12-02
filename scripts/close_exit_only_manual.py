@@ -27,6 +27,8 @@ def closed_state(state, quotes, *, day, at):
     session = market_session(day)
     if session is None or at < session.close:
         raise ValueError("the closing price is only known after that session's close")
+    if at.astimezone(KST).date() != day:
+        raise ValueError("run on the same evening so the sale date matches the closing price")
     if at < state.updated_at:
         raise ValueError("simulation clock moved backwards")
     if not state.portfolio.positions:
@@ -97,8 +99,10 @@ def main():
             archive = path.parent / "audits" / f"{day:%Y-%m-%d}-manual-close" / at.strftime("%H%M%S%f")
             _atomic_bytes(archive / "before.json", before)
             _atomic_bytes(archive / "proof.json", json.dumps(proof, indent=2, ensure_ascii=False).encode())
+            exit_only.save(result, archive / "after.json")
+            exit_only.load(archive / "after.json")  # Check invariants before replacing the live ledger.
             exit_only.save(result, path)
-            exit_only.load(path)
+            exit_only.flush_outbox(exit_only.load(path), path)  # Push now, not at the next 09:00 cron.
             proof["after_sha256"] = hashlib.sha256(path.read_bytes()).hexdigest()
             _atomic_bytes(archive / "proof.json", json.dumps(proof, indent=2, ensure_ascii=False).encode())
         print(json.dumps({"applied": args.apply, **proof}, indent=2, ensure_ascii=False))

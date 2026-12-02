@@ -381,7 +381,8 @@ def test_user_decided_close_sells_everything_at_the_verified_close_only(tmp_path
             ({"005930": replace(stamped, market_status=None)}, {}, "verified"),
             ({}, {}, "verified"),
             ({"005930": stamped}, {"at": close - timedelta(minutes=1)}, "after"),
-            ({"005930": stamped}, {"day": day + timedelta(days=1)}, "after")]:
+            ({"005930": stamped}, {"day": day + timedelta(days=1)}, "after"),
+            ({"005930": stamped}, {"at": close + timedelta(hours=9)}, "same evening")]:
         with pytest.raises(ValueError, match=match):
             closed_state(state, quotes, **({"day": day, "at": at} | kwargs))
     result = closed_state(state, {"005930": stamped}, day=day, at=at)
