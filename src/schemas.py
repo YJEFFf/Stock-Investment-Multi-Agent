@@ -368,7 +368,8 @@ class ExitOnlySale(BaseModel):
     id: str
     at: datetime
     ticker: str
-    reason: Literal["stop_loss", "take_profit_first", "take_profit_trail"]
+    # manual_close: 사용자 결정으로 남은 수량을 확인된 종가에 일괄 기록(scripts/close_exit_only_manual.py).
+    reason: Literal["stop_loss", "take_profit_first", "take_profit_trail", "manual_close"]
     shares_before: int = Field(gt=0)
     shares_sold: int = Field(gt=0)
     shares_after: int = Field(ge=0)

@@ -365,3 +365,52 @@ def test_missing_quote_alerts_only_when_it_persists_past_one_check(tmp_path, mon
     assert exit_only.load(path).missing_quotes == ["005930"] and not alerts
     asyncio.run(exit_only.monitor(at=NEXT, path=path))
     assert [name for name in ["삼성전자"] if any(name in m for m in alerts)] == alerted
+
+
+def test_user_decided_close_sells_everything_at_the_verified_close_only(tmp_path):
+    from scripts.close_exit_only_manual import closed_state
+    state, raw, _ = initialized(tmp_path / "ledger.json")
+    close = datetime(2026, 11, 10, 15, 30, tzinfo=exit_only.KST)
+    exit_only.apply_quotes(state, {"005930": (quote(110, at=close), "naver")}, at=close + timedelta(minutes=5))
+    assert state.portfolio.positions[0].quantity == 9 and not state.sales  # No rule fired.
+    stamped = replace(quote(110, at=close), market_status="CLOSE", range_source="minute")
+    at, day = close + timedelta(hours=3), close.date()
+    before = state.model_dump(mode="json")
+    for quotes, kwargs, match in [
+            ({"005930": replace(stamped, price=111, day_high=111)}, {}, "differs"),
+            ({"005930": replace(stamped, market_status=None)}, {}, "verified"),
+            ({}, {}, "verified"),
+            ({"005930": stamped}, {"at": close - timedelta(minutes=1)}, "after"),
+            ({"005930": stamped}, {"day": day + timedelta(days=1)}, "after")]:
+        with pytest.raises(ValueError, match=match):
+            closed_state(state, quotes, **({"day": day, "at": at} | kwargs))
+    result = closed_state(state, {"005930": stamped}, day=day, at=at)
+    assert state.model_dump(mode="json") == before  # Input is never mutated.
+    sale = result.sales[-1]
+    assert (sale.reason, sale.shares_sold, sale.shares_after, sale.exit_price) == ("manual_close", 9, 0, 110)
+    assert sale.quote_provider_at == close and sale.from_day_range is False
+    assert result.cash == pytest.approx(state.cash + 990 * (1 - state.fee_rate - state.tax_rate))
+    assert result.portfolio.positions == [] and result.completed_at == at
+    assert result.nav_history[-1] == {"day": day.isoformat(), "total": result.cash,
+                                      "daily_return": result.cash / state.nav_history[0]["total"] - 1}
+    assert result.source_portfolio == PortfolioState.model_validate_json(raw)
+    assert "사용자 결정" in result.outbox[-1].title
+    path = tmp_path / "closed/exit_only_state.json"
+    exit_only.save(result, path)
+    assert exit_only.load(path) == result
+    asyncio.run(exit_only.monitor(at=NEXT + timedelta(days=1), path=path))  # Completed: no quote call.
+    assert exit_only.load(path).sales == result.sales
+    with pytest.raises(ValueError, match="no remaining"):
+        closed_state(result, {}, day=day, at=at)
+    snapshot = mobile_data.snapshot(path.parent, now=at)
+    assert snapshot.trades[0]["reason"] == "manual_close"
+    assert snapshot.operation["liquidation"]["remaining"] == 0
+
+
+def test_user_decided_close_refuses_a_ledger_with_unresolved_quotes(tmp_path):
+    from scripts.close_exit_only_manual import closed_state
+    state, _, _ = initialized(tmp_path / "ledger.json")
+    state.missing_quotes = ["005930"]
+    close = datetime(2026, 11, 10, 15, 30, tzinfo=exit_only.KST)
+    with pytest.raises(ValueError, match="review"):
+        closed_state(state, {}, day=close.date(), at=close + timedelta(hours=1))
