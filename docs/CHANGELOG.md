@@ -1,3 +1,14 @@
+## 2026-12-03 (사용자 결정: 외장 SSD에 SIMA 폴더 전체 원본을 두고 `SIMA_research` 제거)
+
+- 사용자 지적: 데이터만 빼서 `SIMA_research/chart_model/data`에 둘 게 아니라 원본 폴더 전체를 그대로 넣으라는 것.
+- `~/Desktop/SIMA` 전체(`.git`·`.venv` 포함, 174MB)를 `/Volumes/YJSSD/SIMA`로 rsync했다. 원본과 비교해 차이가 없다.
+  학습 데이터(2,914파일)는 SSD 안에서 `SIMA/research/chart_model/data`로 옮겼고, 이제 링크가 아닌 실제 폴더다.
+- `/Volumes/YJSSD/SIMA_research`는 지웠다(남아 있던 것은 `.DS_Store`뿐).
+- 로컬 `research/chart_model/data` 링크는 `/Volumes/YJSSD/SIMA/research/chart_model/data`를 가리킨다.
+  로컬 디스크 여유가 1.6GB라 데이터를 다시 들여오지 않았다. 바꾼 링크로 읽기도 확인했다(일봉 6,997,278행, 표본 3,055,429행).
+- SSD의 SIMA는 복사 시점(`75112d7`, 이 기록 이전)의 스냅샷이다. 로컬에서 이후 바뀐 내용은 따라가지 않는다.
+- 운영(EC2·EXIT_ONLY) 변경 없음.
+
 ## 2026-12-03 (차트 이미지 모델 B 사전 등록·실행 → 사용자 결정으로 중단, 데이터 외장 SSD 이전)
 
 - 사용자 결정: A·A′ 결과를 보고 B(차트 이미지 2D CNN)도 돌려 비교한다. 사전 등록은 결과 전에 커밋했다(`c2fca7b`).
