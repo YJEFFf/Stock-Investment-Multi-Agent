@@ -18,6 +18,7 @@ import torch
 from torch import nn
 
 import images
+import train_eval
 from train_eval import (BASELINES, DEVICE, OUT, W, daily_ic, load, report, save, train_mask)
 
 
@@ -73,6 +74,7 @@ def fit(raw, tr, seed, epochs, va=None, bs=512, limit=CHUNK):
             opt.zero_grad()
             loss.backward()
             opt.step()
+        torch.mps.empty_cache() if DEVICE == "mps" else None
         print(f"  b seed={seed} epoch={epoch + 1} {time.time() - t0:.0f}s", flush=True)
         if va is not None:
             va = va.assign(p=predict(net, raw, va["row"].to_numpy(), va["turnover20"].to_numpy()))
@@ -80,12 +82,22 @@ def fit(raw, tr, seed, epochs, va=None, bs=512, limit=CHUNK):
             history.append(ic)
             print(f"    val_ic={ic:.4f}", flush=True)
             if ic > best:
-                best, best_state = ic, {k: v.detach().clone() for k, v in net.state_dict().items()}
+                best, best_state = ic, {k: v.detach().cpu().clone() for k, v in net.state_dict().items()}
             elif len(history) - 1 - int(np.argmax(history)) >= 2:
                 break
     if best_state is not None:
         net.load_state_dict(best_state)
     return net, history
+
+
+COLS = ["date", "tid", "row", "turnover20", "y", "rel", "liquid300", "vol59", "r20", "r5", "pos60"]
+CKPT = OUT / "b_ckpt"
+
+
+def load_light():
+    s = pd.read_parquet(train_eval.DATA / "samples.parquet", columns=COLS)
+    s["year"] = s["date"] // 10000
+    return s, np.sort(s["date"].unique()), np.load(train_eval.DATA / "raw_bars.npy")
 
 
 def bench():
@@ -96,13 +108,19 @@ def bench():
 
 
 def validate():
-    s, days, raw = load()
+    s, days, raw = load_light()
     tr, va = s[train_mask(s, days, 2022)], s[s["year"] == 2023].copy()
+    CKPT.mkdir(parents=True, exist_ok=True)
     epochs, preds = [], []
     for seed in (1, 2, 3):
-        net, hist = fit(raw, tr, seed, epochs=8, va=va)
-        epochs.append(int(np.argmax(hist)) + 1)
-        preds.append(predict(net, raw, va["row"].to_numpy(), va["turnover20"].to_numpy()))
+        done = CKPT / f"validate_seed{seed}.npz"
+        if not done.exists():  # Resume after a killed run; never re-run a finished seed.
+            net, hist = fit(raw, tr, seed, epochs=8, va=va)
+            np.savez(done, pred=predict(net, raw, va["row"].to_numpy(), va["turnover20"].to_numpy()), hist=np.array(hist))
+            del net
+        z = np.load(done)
+        epochs.append(int(np.argmax(z["hist"])) + 1)
+        preds.append(z["pred"])
     va["B"] = np.mean(preds, 0)
     res = report(va, {"B": "B"}, [2023])
     settings = {"b_epochs": int(round(np.median(epochs))), "per_seed_best_epoch": epochs}
@@ -119,13 +137,21 @@ def paired(res, a, b, years):
 
 
 def walk_forward(years, tag, earlier):
-    s, days, raw = load()
+    s, days, raw = load_light()
     epochs = json.loads((OUT / "settings_b.json").read_text())["b_epochs"]
+    CKPT.mkdir(parents=True, exist_ok=True)
     frames = []
     for year in years:
         tr, te = s[train_mask(s, days, year - 1)], s[s["year"] == year].copy()
-        te["B"] = np.mean([predict(fit(raw, tr, seed, epochs)[0], raw, te["row"].to_numpy(), te["turnover20"].to_numpy())
-                           for seed in (1, 2, 3)], 0)
+        preds = []
+        for seed in (1, 2, 3):
+            done = CKPT / f"{tag}_{year}_seed{seed}.npy"
+            if not done.exists():
+                net = fit(raw, tr, seed, epochs)[0]
+                np.save(done, predict(net, raw, te["row"].to_numpy(), te["turnover20"].to_numpy()))
+                del net
+            preds.append(np.load(done))
+        te["B"] = np.mean(preds, 0)
         frames.append(te)
         print("done", year, flush=True)
     df = pd.concat(frames)
