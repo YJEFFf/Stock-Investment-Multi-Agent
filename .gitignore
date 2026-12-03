@@ -13,5 +13,5 @@ logs/
 .deploy.lock
 
 # research datasets (large, rebuilt by research/chart_model/fetch_data.py)
-research/**/data/
+research/**/data
 research/**/results/*.parquet

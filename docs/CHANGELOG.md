@@ -1,3 +1,24 @@
+## 2026-12-03 (차트 이미지 모델 B 사전 등록·실행 → 사용자 결정으로 중단, 데이터 외장 SSD 이전)
+
+- 사용자 결정: A·A′ 결과를 보고 B(차트 이미지 2D CNN)도 돌려 비교한다. 사전 등록은 결과 전에 커밋했다(`c2fca7b`).
+- 이미지는 하루 3픽셀 OHLC, 20일선, 거래량, 그리고 코드로 그린 지지·저항선과 추세선 채널로 구성했다(`research/chart_model/images.py`).
+- 계산량 조정(결과 전): 1 epoch가 약 40분이라 50만 표본 단위로 끊어 최대 8단위만 학습한다.
+- 실행 이력:
+  1. 15:58 검증 시드 1의 4단위 뒤 macOS가 강제 종료했다(SIGKILL). 디스크 여유 약 4GB로 스왑 부족으로 본다.
+     필요한 열만 읽고, 체크포인트를 남기도록 고쳤다(`092b408`).
+  2. MPS 메모리 상한 환경변수를 하나만 지정해 PyTorch가 시작부터 거부했다. 하한도 함께 지정해 재시작했다.
+  3. 17:20 검증 시드 1의 5단위(약 75분) 뒤 **사용자 결정으로 중단했다.** 남은 시간이 약 8~9시간이었고 디스크 여유가 1.2GB였다.
+- 2023 검증 IC(시드 1, 5단위): 0.095·0.109·0.107·0.115·0.112. 시험(2024·2025)과 2026 보관 시험지는 열지 않았다.
+- **데이터 이전:** `research/chart_model/data/`(881MB, 2,914파일)를 외장 SSD `/Volumes/YJSSD/SIMA_research/chart_model/data`로 옮겼다.
+  - rsync 체크섬 대조로 차이 0건을 확인한 뒤 로컬 사본을 지웠다. 원래 자리는 SSD를 가리키는 심볼릭 링크다.
+  - SSD를 연결해야 학습·평가가 돈다. `.gitignore`의 `research/**/data/`를 `research/**/data`로 바꿔 링크도 제외했다.
+  - `results/test_2024_2025_predictions.parquet`(B 비교에 필요, git 제외)는 로컬 `results/`에 그대로 있다.
+  - 로컬 디스크 여유는 1.2GB → 2.0GB가 됐다.
+- 재개 방법: SSD 연결 → `research/chart_model`에서
+  `PYTORCH_MPS_HIGH_WATERMARK_RATIO=0.6 PYTORCH_MPS_LOW_WATERMARK_RATIO=0.5 python train_image.py validate` → `test`.
+  끝난 시드·연도는 `results/b_ckpt/`에서 이어 받는다.
+- 운영(EC2·EXIT_ONLY) 변경 없음.
+
 ## 2026-12-03 (차트 학습 모델 A vs A′ 비교 착수 — 사전 등록)
 
 - 사용자 결정: 차트 학습 모델을 직접 만든다. 먼저 A(사람이 고른 특징 + LightGBM)와 A′(원본 60일 숫자열 + 1D CNN)를 비교한다.
