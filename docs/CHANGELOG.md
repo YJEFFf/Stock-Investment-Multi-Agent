@@ -1,3 +1,18 @@
+## 2026-12-03 (사용자 결정: 로컬 Desktop/SIMA를 GitHub·외장 SSD로 옮기고 삭제)
+
+- 사용자 결정: 전부 GitHub에 올린 뒤 `~/Desktop/SIMA`를 지운다. 작업 사본은 `/Volumes/YJSSD/SIMA`가 된다.
+- 확인해 보니 "전부 GitHub에 있다"는 전제와 달리 main 커밋 5개(12/3 차트 모델 작업 `37677ad`~`75112d7`)가 푸시되지 않은 상태였다.
+  `cd6a29e`까지 fast-forward로 푸시했다. 로컬 전용 브랜치 3개(`fix/system-audit-20261110`, `rollback/*` 2개)는 고유 커밋이 없다(전부 main에 포함).
+- 저장소가 공개라 다음은 GitHub에 올리지 않고 SSD 사본에만 둔다.
+  - `.env`, `.kis_token_cache.json`: 비밀값.
+  - `.omc/`, `research/chart_model/.omc/`: Claude 세션 실행 기록. `.obsidian/`: 편집기 설정.
+  - `logs/`, 캐시, `research/chart_model/data`, `results/test_2024_2025_predictions.parquet`: git 제외 대상.
+- SSD 사본을 최종 상태로 `rsync --delete` 동기화했다. 데이터 폴더는 SSD에만 실제 폴더로 있어 동기화에서 제외했다.
+  체크섬 차이 0건, `git fsck` 이상 없음, HEAD = origin/main(`cd6a29e`)을 확인했다.
+- `~/Desktop/SIMA` 삭제는 Claude Code 안전장치(작업 폴더 전체 삭제는 사람 승인 필요)가 막아 사용자가 직접 지운다.
+- `.venv` 실행 파일의 shebang은 옛 경로(`~/Desktop/SIMA/.venv`)를 가리키므로, SSD에서 쓸 때는 가상환경을 새로 만든다.
+- 운영(EC2·EXIT_ONLY) 변경 없음. EC2는 GitHub main에서 받으므로 영향 없다.
+
 ## 2026-12-03 (사용자 결정: 외장 SSD에 SIMA 폴더 전체 원본을 두고 `SIMA_research` 제거)
 
 - 사용자 지적: 데이터만 빼서 `SIMA_research/chart_model/data`에 둘 게 아니라 원본 폴더 전체를 그대로 넣으라는 것.
